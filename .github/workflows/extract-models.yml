@@ -1,0 +1,51 @@
+name: Extract Base Models
+
+on:
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Download full APK (GHA internal fast path)
+        run: |
+          cd /tmp
+          curl -sL -o full.apk "https://github.com/spider996/atri-vc/releases/download/v1.0/atri-vc-v1.0-full.apk"
+          ls -lh full.apk
+
+      - name: Extract base models from APK
+        run: |
+          cd /tmp
+          python3 << 'EOF'
+          import zipfile, os
+          z = zipfile.ZipFile("full.apk")
+          wanted = [
+            "assets/models/hubert_dyn8.onnx",
+            "assets/models/rmvpe_q8.onnx",
+            "assets/models/atri_net_g_t1024_q8.onnx",
+          ]
+          os.makedirs("out", exist_ok=True)
+          for w in wanted:
+              if w in z.namelist():
+                  info = z.getinfo(w)
+                  out = os.path.join("out", os.path.basename(w))
+                  with z.open(w) as f, open(out, "wb") as o:
+                      o.write(f.read())
+                  print(f"OK {w} -> {out} ({info.file_size/1048576:.1f} MB)")
+              else:
+                  print(f"MISSING {w}")
+          # also list anything in assets/models
+          print("--- all assets/models ---")
+          for n in z.namelist():
+              if n.startswith("assets/models/"):
+                  print("  ", n)
+          EOF
+
+      - name: Upload models artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: micmask-base-models
+          path: /tmp/out/
+          retention-days: 7
